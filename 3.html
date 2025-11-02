@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Smart Watering — Circuit & Visual (Breadboard + ESP)</title>
+<style>
+  :root{
+    --bg: #f3f7fb;
+    --card: #fff;
+    --muted: #6b7280;
+    --accent: #1366d6;
+    --workbench: #5D4037;
+    --circuit-bg: #e6e9ec;
+    --vcc: #F44336;
+    --gnd: #111;
+    --signal: #FFC107;
+    --box-shadow: 0 10px 30px rgba(10,20,40,0.06);
+    --water: #66c7ff;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter, Roboto, Arial, sans-serif;background:var(--bg);color:#042029}
+  /* Top control bar */
+  .topbar {
+    position:fixed;
+    left:50%;
+    transform:translateX(-50%);
+    top:14px;
+    z-index:1200;
+    display:flex;
+    gap:14px;
+    align-items:center;
+    padding:12px 16px;
+    background:linear-gradient(180deg,#fff,#f7fbff);
+    border-radius:12px;
+    box-shadow:0 14px 40px rgba(10,20,40,0.08);
+    border:1px solid rgba(0,0,0,0.04);
+    width:min(1100px,calc(100% - 32px));
+  }
+  .topbar .group { display:flex; gap:10px; align-items:center; }
+  label { font-size:13px; color:var(--muted); }
+  input[type=number], input[type=range] { padding:6px 8px; border-radius:8px; border:1px solid rgba(3,30,50,0.06); }
+  .btn { padding:8px 12px; border-radius:8px; border:0; cursor:pointer; font-weight:700; }
+  .btn.start { background:#16a34a; color:#fff }
+  .btn.stop  { background:#ef4444; color:#fff }
+  .btn.reset { background:#0ea5e9; color:#fff }
+
+  /* Page layout */
+  .container { padding:120px 18px 30px; max-width:1200px; margin:0 auto; }
+  .tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .tab { padding:10px 12px; border-radius:10px; background:#fff; cursor:pointer; border:1px solid rgba(0,0,0,0.04); font-weight:700 }
+  .tab.active { box-shadow:0 8px 18px rgba(10,20,40,0.06); border-color:rgba(3,100,200,0.14) }
+
+  .panel { background:var(--card); border-radius:14px; box-shadow:0 14px 40px rgba(10,20,40,0.06); overflow:hidden; min-height:640px; padding:18px; display:none; }
+  .panel.active { display:block; }
+
+  /* Circuit view styling */
+  .circuit-stage {
+    width:100%;
+    max-width:1080px;
+    height:640px;
+    margin:0 auto;
+    background:var(--circuit-bg);
+    border-radius:10px;
+    position:relative;
+    overflow:hidden;
+  }
+  .component { position:absolute; border-radius:6px; padding:6px; color:#fff; text-align:center; box-shadow:0 6px 18px rgba(0,0,0,0.08); }
+  #c-esp8266{ top:120px; left:70px; width:120px; height:130px; background:#37474F; border:2px solid #263238; display:flex; align-items:center; justify-content:center; font-weight:700; color:#CFD8DC; }
+  #c-servo{ top:260px; left:720px; width:86px; height:86px; background:#78909C; border:2px solid #546E7A; display:flex; align-items:center; justify-content:center; }
+  #c-servo-horn{ position:absolute; top:50%; left:50%; width:14px; height:42px; background:#B0BEC5; transform-origin:50% 10px; transform:translate(-50%,-50%) rotate(0deg); border-radius:2px; box-shadow:inset 0 0 3px #000; transition: transform 1.6s ease; }
+  #c-battery{ top:420px; left:50px; width:120px; height:64px; background:#121212; border:2px solid #616161; color:#ffeb3b; display:flex; align-items:center; justify-content:center; font-weight:700 }
+  #c-tap{ top:240px; left:820px; width:100px; height:100px; border-radius:50%; background:#CFD8DC; border:3px solid #90A4AE; display:flex; align-items:center; justify-content:center; color:#37474F }
+
+  .status-small{ position:absolute; right:12px; top:12px; background:rgba(0,0,0,0.06); padding:6px 10px; border-radius:8px; color:#333; font-weight:700; font-size:13px }
+
+  .breadboard {
+    position:absolute;
+    left:300px;
+    top:220px;
+    width:340px;
+    height:76px;
+    background:#fff;
+    border-radius:8px;
+    box-shadow:0 6px 18px rgba(0,0,0,0.06);
+    border:1px solid rgba(0,0,0,0.06);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .bb-svg { width:96%; height:84%; }
+  .bb-label { position:absolute; bottom:-18px; left:50%; transform:translateX(-50%); color:#333; font-size:12px; background:transparent; padding:2px 6px; border-radius:4px; }
+
+  /* Visual view styling */
+  .visual-stage { position:relative; min-height:560px; border-radius:12px; padding:12px; overflow:hidden; background:linear-gradient(180deg,#bfefff,#9be08a); }
+  .ground{ position:absolute; left:0; right:0; bottom:0; height:240px; background:linear-gradient(180deg,#3a9038,#25702a); border-top-left-radius:40% 30%; border-top-right-radius:40% 30%; }
+  .house{ position:absolute; left:28px; bottom:160px; width:220px; height:180px; background:linear-gradient(180deg,#f6efe6,#efe6da); border-radius:8px; box-shadow:0 8px 18px rgba(0,0,0,0.15); padding:12px }
+  .roof{ position:absolute; left:-12px; top:-38px; width:260px; height:68px; background:linear-gradient(180deg,#be4a2a,#8f351d); transform:skewX(-6deg); border-radius:6px; box-shadow:0 8px 18px rgba(0,0,0,0.12) }
+  .electronics{ display:flex; flex-direction:column; gap:8px; align-items:flex-start }
+  .component-card{ display:flex; gap:10px; align-items:center; padding:6px 8px; border-radius:8px; background:rgba(0,0,0,0.03) }
+  .component-card img{ width:86px; height:auto; border-radius:6px; background:#fff; padding:6px }
+  .pipe-area{ position:absolute; left:260px; right:220px; bottom:210px; height:120px; display:flex; align-items:center }
+  .tap{ width:52px; height:52px; border-radius:8px; background:linear-gradient(180deg,#6a6a6a,#474747); display:flex; align-items:center; justify-content:center; z-index:8 }
+  .tap img{ width:46px; transition:transform 1.6s ease }
+  .water-path{ stroke-linecap:round; stroke-width:14; stroke:url(#waterGrad); fill:none; filter:drop-shadow(0 2px 6px rgba(0,0,0,0.12)) }
+  .drip{ position:absolute; right:196px; bottom:150px; width:12px; height:0; background:linear-gradient(180deg,#66c7ff,#cfefff); border-radius:8px; opacity:0; transition:height .18s, opacity .18s }
+  .plant-area{ position:absolute; right:28px; bottom:96px; width:240px; height:200px; border-radius:12px; padding:12px; background:linear-gradient(180deg,#123b1c,#04220d); color:white; display:flex; flex-direction:column; justify-content:flex-end; align-items:center }
+  .leaf{ width:84px; height:64px; background:linear-gradient(180deg,#78d26b,#1f8a3d); border-radius:60px 60px 20px 20px; transition:transform 0.6s, filter 0.8s }
+
+  .footer-note{ margin-top:10px; color:var(--muted); font-size:13px; }
+  @media (max-width:980px){
+    .topbar{ flex-direction:column; gap:10px; padding:12px }
+    .container{ padding-top:190px }
+    .panel{ min-height:420px }
+  }
+
+  .glow { filter: drop-shadow(0 0 8px #FFC107); stroke: #FFC107; }
+  .vcc-glow { filter: drop-shadow(0 0 10px #F44336); }
+  .gnd-glow { filter: drop-shadow(0 0 6px #111); }
+  .current-dot { fill: var(--signal); stroke: rgba(0,0,0,0.08); stroke-width: 0.6; r: 3; filter: drop-shadow(0 0 6px rgba(255,193,7,0.25)); }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+
+  /* Visual water pulse (option 2) */
+  .water-pulse {
+    transition: height 0.45s ease, opacity 0.45s ease, transform 0.7s ease;
+    transform-origin: top center;
+    opacity: 0;
+  }
+  .water-pulse.active {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  /* small pulsing effect */
+  .water-pulse.active {
+    animation: pulseWater 1.2s ease-in-out infinite;
+  }
+  @keyframes pulseWater {
+    0% { transform: scaleY(0.98); opacity:0.9; }
+    50% { transform: scaleY(1.06); opacity:1; }
+    100% { transform: scaleY(0.98); opacity:0.9; }
+  }
+</style>
+</head>
+<body>
+  <!-- Top controls (shared) -->
+  <div class="topbar" role="region" aria-label="Shared controls">
+    <div class="group">
+      <label for="angle">Angle (0–90)</label>
+      <input id="angle" type="number" min="0" max="90" value="85" style="width:92px">
+    </div>
+
+    <div class="group">
+      <label for="duration">Duration (s)</label>
+      <input id="duration" type="number" min="1" value="8" style="width:92px">
+    </div>
+
+    <div style="flex:1"></div>
+
+    <div class="group">
+      <button id="startBtn" class="btn start">START</button>
+      <button id="stopBtn"  class="btn stop">STOP</button>
+      <button id="resetBtn" class="btn reset">RESET & RESTART</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="tabs">
+      <div id="tabCircuit" class="tab active">Circuit View</div>
+      <div id="tabVisual"  class="tab">Real-Life View</div>
+    </div>
+
+    <!-- Circuit panel (full detailed SVG & logic) -->
+    <div id="panelCircuit" class="panel active" aria-label="Circuit representation">
+      <div class="circuit-stage" id="circuitStage" aria-hidden="false" tabindex="0">
+        <div class="status-small" id="c-status">Idle</div>
+
+        <!-- full SVG circuit (from your original detailed code) -->
+        <svg id="circuitSVG" viewBox="0 0 1100 640" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Circuit diagram">
+          <defs>
+            <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#7ddcff"/>
+              <stop offset="60%" stop-color="#66c7ff"/>
+              <stop offset="100%" stop-color="#cfefff"/>
+            </linearGradient>
+            <linearGradient id="signalGrad" x1="0" x2="1">
+              <stop offset="0%" stop-color="#FFD54F"/>
+              <stop offset="100%" stop-color="#FFC107"/>
+            </linearGradient>
+            <marker id="arrowSmall" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#FFC107" />
+            </marker>
+            <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="2" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <pattern id="holes" width="8" height="8" patternUnits="userSpaceOnUse">
+              <circle cx="1.8" cy="1.8" r="1.2" fill="#eee"></circle>
+            </pattern>
+          </defs>
+
+          <rect x="18" y="18" width="1064" height="604" rx="8" ry="8" fill="#e6e9ec" />
+
+          <g id="batteryGroup" transform="translate(48,380)" aria-label="Power supply">
+            <rect x="0" y="0" width="110" height="64" rx="8" fill="#121212" stroke="#333" stroke-width="2"></rect>
+            <text x="55" y="36" fill="#ffeb3b" font-size="14" font-weight="700" text-anchor="middle">5V Power</text>
+            <circle cx="8" cy="8" r="6" fill="#F44336"></circle>
+            <text x="34" y="-6" fill="#333" font-size="10">V+</text>
+            <circle cx="8" cy="56" r="6" fill="#111"></circle>
+            <text x="34" y="74" fill="#333" font-size="10">GND</text>
+          </g>
+
+          <g id="espGroup" transform="translate(72,96)" aria-label="ESP8266 module">
+            <rect x="0" y="0" width="110" height="110" rx="8" ry="8" fill="#37474F" stroke="#263238" stroke-width="2"></rect>
+            <text x="55" y="60" fill="#CFD8DC" font-size="14" font-weight="700" text-anchor="middle">ESP8266</text>
+            <rect x="8" y="8" width="20" height="8" rx="2" fill="#F44336"></rect>
+            <rect x="8" y="96" width="20" height="8" rx="2" fill="#111"></rect>
+            <text x="44" y="18" fill="#ddd" font-size="9">VCC</text>
+            <text x="44" y="106" fill="#ddd" font-size="9">GND</text>
+            <text x="95" y="18" fill="#ddd" font-size="10">TX</text>
+            <text x="95" y="28" fill="#ddd" font-size="10">RX</text>
+          </g>
+
+          <g id="breadboard" transform="translate(260,200)" aria-label="Breadboard">
+            <rect x="0" y="0" width="520" height="120" rx="8" fill="#fff" stroke="rgba(0,0,0,0.06)"></rect>
+            <line x1="22" y1="18" x2="500" y2="18" stroke="#F44336" stroke-width="8" stroke-linecap="round"></line>
+            <line x1="22" y1="102" x2="500" y2="102" stroke="#111" stroke-width="8" stroke-linecap="round"></line>
+            <rect x="36" y="30" width="448" height="64" rx="6" fill="rgba(0,0,0,0.02)"></rect>
+            <rect x="60" y="34" width="388" height="56" fill="url(#holes)" opacity="0.22"></rect>
+            <text x="8" y="14" fill="#b71c1c" font-size="11">+V</text>
+            <text x="8" y="116" fill="#222" font-size="11">GND</text>
+            <text x="260" y="142" text-anchor="middle" font-size="12" fill="#333">Breadboard</text>
+          </g>
+
+          <g id="servoGroup" transform="translate(700,220)" aria-label="Servo motor">
+            <rect x="0" y="0" width="92" height="80" rx="8" fill="#78909C" stroke="#546E7A" stroke-width="2"></rect>
+            <text x="46" y="16" text-anchor="middle" fill="#fff" font-weight="700" font-size="12">Servo</text>
+            <g id="servoHornGroup" transform="translate(46,44)" style="transform-origin:46px 44px;">
+              <rect id="servoHorn" x="-6" y="-16" width="12" height="40" rx="2" fill="#B0BEC5" stroke="#9aa6ad" stroke-width="0.8" />
+            </g>
+            <rect x="10" y="64" width="12" height="8" rx="2" fill="#F44336"></rect>
+            <rect x="40" y="64" width="12" height="8" rx="2" fill="#111"></rect>
+            <rect x="70" y="64" width="12" height="8" rx="2" fill="#FFC107"></rect>
+          </g>
+
+          <g id="tapGroup" transform="translate(824,200)" aria-label="Tap/valve">
+            <circle cx="40" cy="40" r="40" fill="#CFD8DC" stroke="#90A4AE" stroke-width="3"></circle>
+            <text x="40" y="45" text-anchor="middle" font-size="12" fill="#37474F" font-weight="700">Tap</text>
+          </g>
+
+          <g id="waterDrop" transform="translate(860,300)" aria-label="Water">
+            <rect id="waterRect" x="-6" y="0" width="12" height="0" rx="6" fill="url(#waterGrad)" opacity="0"></rect>
+            <path id="waterWave" d="M -40 30 C -20 0, -10 0, 0 30" fill="#66c7ff" opacity="0.06"></path>
+          </g>
+
+          <text x="36" y="36" fill="#07304a" font-weight="700" font-size="13">Circuit: Power → ESP8266 → Breadboard → Servo</text>
+          <text x="36" y="54" fill="#6b7280" font-size="12">Wire colors: red = VCC, black = GND, yellow = signal</text>
+
+          <path id="path_vcc_batt_to_bb" d="M 120 410 L 160 410 L 160 260 L 260 260" stroke="#F44336" stroke-width="6" fill="none" stroke-linecap="round" />
+          <path id="path_gnd_batt_to_bb" d="M 120 436 L 160 436 L 160 290 L 260 290" stroke="#111" stroke-width="6" fill="none" stroke-linecap="round" />
+          <path id="path_esp_vcc" d="M 150 120 L 220 120 L 220 260 L 260 260" stroke="#F44336" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path id="path_esp_gnd" d="M 150 160 L 220 160 L 220 290 L 260 290" stroke="#111" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path id="path_signal" d="M 200 120 C 340 120, 460 120, 540 210 C 620 300, 680 300, 720 300" stroke="#FFC107" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path id="path_servo_vcc" d="M 760 260 L 620 260 L 520 260 L 260 260" stroke="#F44336" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path id="path_servo_gnd" d="M 760 284 L 620 284 L 520 284 L 260 284" stroke="#111" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path id="path_servosig_short" d="M 700 300 L 740 308 L 760 308" stroke="#FFC107" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path id="path_signal_arrows" d="M 520 210 L 540 210" stroke="none" fill="none" marker-end="url(#arrowSmall)" />
+          <path id="pathSignalGuide" d="M 200 120 C 340 120, 460 120, 540 210 C 620 300, 680 300, 720 300" fill="none" stroke="transparent" />
+          <circle id="dot1" class="current-dot" cx="200" cy="120" r="4" style="opacity:0.0"></circle>
+          <circle id="dot2" class="current-dot" cx="200" cy="120" r="4" style="opacity:0.0"></circle>
+          <path id="pathVccGuide" d="M 120 410 L 160 410 L 160 260 L 260 260" fill="none" stroke="transparent" />
+          <circle id="vccDot" class="current-dot" cx="120" cy="410" r="3" style="opacity:0.0"></circle>
+          <path id="pathGndGuide" d="M 120 436 L 160 436 L 160 290 L 260 290" fill="none" stroke="transparent" />
+          <circle id="gndDot" class="current-dot" cx="120" cy="436" r="3" style="opacity:0.0"></circle>
+          <text x="90" y="230" fill="#333" font-size="11">ESP8266</text>
+          <text x="520" y="330" fill="#333" font-size="11">Servo</text>
+          <text x="90" y="460" fill="#333" font-size="11">5V Power</text>
+        </svg>
+      </div>
+
+      <div style="margin-top:10px; color:var(--muted); font-size:13px">Circuit only (SVG) — use controls above to start/stop. Signal glows and moving dots indicate communication/power flow.</div>
+    </div>
+
+    <!-- Visual panel -->
+    <div id="panelVisual" class="panel" aria-label="Realistic visual representation">
+      <div class="visual-stage" id="visualStage">
+        <div class="ground" aria-hidden="true"></div>
+
+        <div class="house" role="group" aria-label="House with electronics">
+          <div class="roof" aria-hidden="true"></div>
+          <div class="electronics" style="position:relative; z-index:5;">
+            <div class="component-card">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/d/db/ESP8266_module_01.jpg" alt="ESP8266">
+              <div style="font-size:12px;color:#256a63">ESP8266</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pipe-area" aria-hidden="true">
+          <div class="tap" id="v-tap">
+            <img id="v-tapImg" src="https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/SG90_PWM_it.svg/567px-SG90_PWM_it.svg.png" alt="tap">
+          </div>
+          <div style="flex:1;height:100%">
+            <svg viewBox="0 0 1200 120" preserveAspectRatio="none" id="v-pipe">
+              <defs>
+                <linearGradient id="v-waterGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#7ddcff"/>
+                  <stop offset="60%" stop-color="#66c7ff"/>
+                  <stop offset="100%" stop-color="#cfefff"/>
+                </linearGradient>
+              </defs>
+              <path d="M40 60 C 220 10, 480 10, 660 60 C 840 110, 1050 110, 1160 60" stroke="#23454a" stroke-width="28" fill="none" stroke-linecap="round"/>
+              <path d="M40 60 C 220 10, 480 10, 660 60 C 840 110, 1050 110, 1160 60" stroke="#59727a" stroke-width="20" fill="none" stroke-linecap="round"/>
+<path id="v-waterPath"
+      d="M40 60 C 220 10, 480 10, 660 60 C 840 110, 1050 110, 1160 60"
+      stroke="url(#v-waterGrad)"
+      stroke-width="12"
+      fill="none"
+      stroke-linecap="round"
+      stroke-opacity="0.9"/>
+              <path id="v-wavePath" d="M40 60 C 220 10, 480 10, 660 60 C 840 110, 1050 110, 1160 60" stroke="rgba(255,255,255,0.12)" stroke-width="10" fill="none" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- pulsing stream element (Option 2) -->
+        <div id="v-waterPulseWrapper" style="position:absolute; right:190px; top:260px; width:18px; height:160px; overflow:visible; pointer-events:none;">
+          <svg width="18" height="160" viewBox="0 0 18 160" preserveAspectRatio="none" aria-hidden="true">
+            <rect id="v-waterPulse" class="water-pulse" x="0" y="0" width="18" height="0" rx="8" ry="8" fill="url(#waterGrad)"></rect>
+          </svg>
+        </div>
+
+        <div class="drip" id="v-drip"></div>
+
+        <div class="plant-area" id="v-plant">
+          <div style="display:flex; width:100%; justify-content:space-between; align-items:center; color:#bfeadf; font-size:13px">
+            <div>Garden Bed</div><div>Soil: <span id="v-soilVal">30%</span></div>
+          </div>
+          <div style="flex:1"></div>
+          <div class="pot">
+            <div class="soil"></div>
+            <div class="plant"><div class="leaf" id="v-leaf"></div><div class="stem"></div></div>
+          </div>
+        </div>
+
+        <div class="status-small" id="v-status">Idle</div>
+      </div>
+
+      <div class="footer-note">Visual view: only ESP8266 inside the house, plus pipe, tap and plant animations.</div>
+    </div>
+
+  </div>
+
+<script>
+/* Tab switching */
+const tabCircuit = document.getElementById('tabCircuit');
+const tabVisual  = document.getElementById('tabVisual');
+const panelCircuit = document.getElementById('panelCircuit');
+const panelVisual  = document.getElementById('panelVisual');
+
+tabCircuit.addEventListener('click', ()=> {
+  tabCircuit.classList.add('active'); tabVisual.classList.remove('active');
+  panelCircuit.classList.add('active'); panelVisual.classList.remove('active');
+});
+tabVisual.addEventListener('click', ()=> {
+  tabVisual.classList.add('active'); tabCircuit.classList.remove('active');
+  panelVisual.classList.add('active'); panelCircuit.classList.remove('active');
+});
+
+/* Shared controls */
+const startBtn = document.getElementById('startBtn');
+const stopBtn  = document.getElementById('stopBtn');
+const resetBtn = document.getElementById('resetBtn');
+const angleInp = document.getElementById('angle');
+const durInp   = document.getElementById('duration');
+
+/* -------------------------
+   Circuit code (detailed)
+   ------------------------- */
+(function(){
+  const statusEl = document.getElementById('c-status');
+
+  const servoHornGroup = document.getElementById('servoHornGroup');
+
+  const pathSignal = document.getElementById('path_signal');
+  const pathSignalGuide = document.getElementById('pathSignalGuide');
+  const dot1 = document.getElementById('dot1');
+  const dot2 = document.getElementById('dot2');
+
+  const vccGuide = document.getElementById('pathVccGuide');
+  const vccDot = document.getElementById('vccDot');
+  const gndGuide = document.getElementById('pathGndGuide');
+  const gndDot = document.getElementById('gndDot');
+
+  const pathVcc = document.getElementById('path_vcc_batt_to_bb');
+  const pathGnd = document.getElementById('path_gnd_batt_to_bb');
+  const pathServoSigShort = document.getElementById('path_servosig_short');
+
+  const waterRect = document.getElementById('waterRect');
+  const waterWave = document.getElementById('waterWave');
+
+  let circuitTimer = null;
+  let visualTimerDots = null;
+  let watering = false;
+
+  function placeDotAlongPath(dotEl, pathEl, t) {
+    const len = pathEl.getTotalLength();
+    const pt = pathEl.getPointAtLength(len * t);
+    dotEl.setAttribute('cx', pt.x);
+    dotEl.setAttribute('cy', pt.y);
+  }
+
+  function setSignalGlow(on) {
+    if(on) {
+      pathSignal.style.filter = "drop-shadow(0 0 8px rgba(255,193,7,0.85))";
+      pathServoSigShort.style.filter = "drop-shadow(0 0 8px rgba(255,193,7,0.8))";
+      pathSignal.style.transition = "stroke-opacity .6s ease, stroke-width .4s ease";
+      pathSignal.style.strokeOpacity = 1.0;
+    } else {
+      pathSignal.style.filter = "";
+      pathServoSigShort.style.filter = "";
+      pathSignal.style.strokeOpacity = 0.9;
+    }
+  }
+
+  function startMovingDots() {
+    stopMovingDots();
+    const signalDuration = 1200;
+    const vccDuration = 1000;
+    const gndDuration = 1000;
+    let startTs = performance.now();
+    function frame(now) {
+      const elapsed = now - startTs;
+      const t1 = ((elapsed % signalDuration) / signalDuration);
+      const t2 = (((elapsed + signalDuration/2) % signalDuration) / signalDuration);
+      placeDotAlongPath(dot1, pathSignalGuide, t1);
+      placeDotAlongPath(dot2, pathSignalGuide, t2);
+      dot1.style.opacity = 1;
+      dot2.style.opacity = 0.85;
+      const tv = ((elapsed % vccDuration) / vccDuration);
+      const tg = ((elapsed % gndDuration) / gndDuration);
+      placeDotAlongPath(vccDot, vccGuide, tv);
+      placeDotAlongPath(gndDot, gndGuide, tg);
+      vccDot.style.opacity = 1;
+      gndDot.style.opacity = 1;
+      visualTimerDots = requestAnimationFrame(frame);
+    }
+    visualTimerDots = requestAnimationFrame(frame);
+  }
+
+  function stopMovingDots() {
+    if(visualTimerDots) cancelAnimationFrame(visualTimerDots);
+    visualTimerDots = null;
+    [dot1, dot2, vccDot, gndDot].forEach(d => { if(d) d.style.opacity = 0; });
+  }
+
+  function rotateServoTo(angleDeg) {
+    servoHornGroup.setAttribute('transform', `translate(46,44) rotate(${angleDeg})`);
+  }
+
+  function openTap() {
+    if(waterRect) {
+      waterRect.style.transition = "height .45s ease, opacity .35s ease";
+      waterRect.setAttribute('height', 120);
+      waterRect.style.opacity = 1;
+      waterRect.setAttribute('y', 0);
+    }
+  }
+  function closeTap() {
+    if(waterRect) {
+      waterRect.style.transition = "height .35s ease, opacity .25s ease";
+      waterRect.setAttribute('height', 0);
+      waterRect.style.opacity = 0;
+    }
+  }
+
+  function setStatusText(s) {
+    if(statusEl) statusEl.textContent = s;
+  }
+
+  function startCircuit(angle=75, duration=8) {
+    if(watering) return;
+    watering = true;
+    setStatusText('Starting (circuit) ...');
+    pathVcc.classList.add('vcc-glow');
+    pathGnd.classList.add('gnd-glow');
+    pathSignal.classList.add('glow');
+    setSignalGlow(true);
+    startMovingDots();
+
+    setTimeout(()=>{
+      setStatusText('ESP → Servo: Moving');
+      rotateServoTo(angle - 30);
+    }, 300);
+
+    setTimeout(()=>{
+      setStatusText('Watering (circuit)');
+      openTap();
+    }, 900);
+
+    circuitTimer = setTimeout(()=> stopCircuit(true), duration * 1000);
+  }
+
+  function stopCircuit(auto=false) {
+    if(!watering) {
+      setStatusText('Idle (circuit)');
+      setSignalGlow(false);
+      stopMovingDots();
+      rotateServoTo(0);
+      closeTap();
+      pathVcc.classList.remove('vcc-glow');
+      pathGnd.classList.remove('gnd-glow');
+      pathSignal.classList.remove('glow');
+      return;
+    }
+    clearTimeout(circuitTimer);
+    watering = false;
+    setStatusText(auto ? 'Auto-stopped (circuit)' : 'Stopped (circuit)');
+    rotateServoTo(0);
+    setSignalGlow(true);
+    setTimeout(()=>{
+      setSignalGlow(false);
+      closeTap();
+      stopMovingDots();
+      pathVcc.classList.remove('vcc-glow');
+      pathGnd.classList.remove('gnd-glow');
+      pathSignal.classList.remove('glow');
+    }, 700);
+  }
+
+  function resetAndStartCircuit(angle=75, duration=8) {
+    clearTimeout(circuitTimer);
+    watering = false;
+    setSignalGlow(false);
+    stopMovingDots();
+    closeTap();
+    rotateServoTo(0);
+    setStatusText('Resetting (circuit) ...');
+    setTimeout(()=> startCircuit(angle, duration), 300);
+  }
+
+  window.circuitAPI = { start: startCircuit, stop: stopCircuit, resetAndStart: resetAndStartCircuit };
+
+  const stage = document.getElementById('circuitStage');
+  stage.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const angle = Number(angleInp.value) || 75;
+      const duration = Number(durInp.value) || 8;
+      if(!watering) startCircuit(angle, duration); else stopCircuit(false);
+    }
+  });
+
+  window.addEventListener('load', ()=> {
+    rotateServoTo(0);
+    closeTap();
+    stopMovingDots();
+    setStatusText('Idle');
+  });
+})();
+
+/* -------------------------
+   Visual panel code (keeps the pulsing stream - option 2)
+   ------------------------- */
+(function(){
+  const tapImg = document.getElementById('v-tapImg');
+  const waterPath = document.getElementById('v-waterPath');
+  const wavePath  = document.getElementById('v-wavePath');
+  const drip      = document.getElementById('v-drip');
+  const leaf      = document.getElementById('v-leaf');
+  const soilVal   = document.getElementById('v-soilVal');
+  const status    = document.getElementById('v-status');
+
+  // our pulsing rect element
+  const waterPulseRect = document.getElementById('v-waterPulse');
+
+  let watering = false, tickTimer = null, soil = 30;
+  const totalLen = waterPath.getTotalLength();
+  waterPath.style.strokeDasharray = "0 " + totalLen;
+  wavePath.style.strokeDasharray = "12 26";
+
+  function setTapAngle(a){ if(tapImg) tapImg.style.transform = "rotate(" + (a - 20) + "deg)"; }
+  function setWaterProgress(p){
+    const clamped = Math.max(0, Math.min(1, p));
+    const drawLen = totalLen * clamped;
+    waterPath.style.strokeDasharray = drawLen + " " + (totalLen - drawLen);
+    wavePath.style.opacity = clamped > 0.02 ? 1 : 0;
+    if(clamped > 0.98){ drip.style.height = "38px"; drip.style.opacity = 1; } else { drip.style.height = "0px"; drip.style.opacity = 0; }
+  }
+  function feedPlant(amount){
+    soil = Math.min(100, soil + Math.round(amount * 8));
+    soilVal.textContent = soil + "%";
+    const desat = Math.max(0, 0.25 - (soil / 600));
+    leaf.style.filter = "grayscale(" + desat + ") saturate(" + (1 + soil/200) + ")";
+    leaf.style.transform = "scale(" + (1 + Math.min(0.18, soil/600)) + ")";
+  }
+
+  function animateFill(durationSeconds, cb){
+    return new Promise(resolve => {
+      const start = performance.now();
+      function step(now){
+        const t = Math.min(1, (now - start) / (durationSeconds * 1000));
+        cb(t);
+        if(t < 1) requestAnimationFrame(step);
+        else resolve();
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  async function startVisual(angle=85, duration=8){
+    if(watering) return;
+    watering = true;
+    status.textContent = "Mobile → ESP: sending...";
+    await new Promise(r=>setTimeout(r,300));
+    status.textContent = "ESP → Arduino: moving servo";
+    setTapAngle(angle);
+
+    // open pulsing stream (option 2) - change height of rect (SVG coordinate: rect y=0 top, height grows down)
+    // wrapper svg height is 160, so calculate height as a fraction
+    const wrapperHeight = 160;
+    const targetHeight = Math.min(wrapperHeight, Math.max(20, wrapperHeight * 0.65));
+    waterPulseRect.setAttribute('height', 0);
+    waterPulseRect.style.opacity = 0;
+    // small delay for motion
+    await new Promise(r=>setTimeout(r,120));
+    // animate up
+    waterPulseRect.style.transition = "height 0.6s ease, opacity 0.6s ease";
+    waterPulseRect.setAttribute('height', targetHeight);
+    waterPulseRect.style.opacity = 1;
+    waterPulseRect.classList.add('active');
+
+    // visual pipe fill (decorative)
+    await animateFill(0.6, t=> setWaterProgress(t*0.98));
+    status.textContent = "Watering for " + duration + "s";
+    feedPlant(0.08);
+    tickTimer = setInterval(()=> feedPlant(0.12), 1300);
+    setTimeout(()=> { if(watering) stopVisual(true); }, duration*1000);
+  }
+
+  function stopVisual(auto=false){
+    if(!watering){
+      setTapAngle(0);
+      setWaterProgress(0);
+      waterPulseRect.setAttribute('height', 0);
+      waterPulseRect.style.opacity = 0;
+      waterPulseRect.classList.remove('active');
+      return;
+    }
+    watering = false;
+    clearInterval(tickTimer);
+    status.textContent = auto ? "Auto-stop — closing valve" : "Manual stop — closing valve";
+    setTapAngle(0);
+
+    // reverse pulse
+    waterPulseRect.classList.remove('active');
+    waterPulseRect.style.transition = "height 0.5s ease, opacity 0.5s ease";
+    waterPulseRect.setAttribute('height', 0);
+    waterPulseRect.style.opacity = 0;
+
+    animateFill(0.6, t => setWaterProgress(1 - t)).then(()=> { setWaterProgress(0); drip.style.height = "0"; drip.style.opacity = 0; status.textContent = "Idle"; });
+  }
+
+  function resetAndStartVisual(angle=85, duration=8){
+    clearInterval(tickTimer);
+    watering = false;
+    setTapAngle(0);
+    setWaterProgress(0);
+    waterPulseRect.setAttribute('height', 0);
+    waterPulseRect.style.opacity = 0;
+    waterPulseRect.classList.remove('active');
+    soil = 30; soilVal.textContent = soil + "%"; leaf.style.transform = "scale(1)"; leaf.style.filter = "none";
+    status.textContent = "Resetting (visual) ...";
+    setTimeout(()=> startVisual(angle,duration), 300);
+  }
+
+  window.visualAPI = { start: startVisual, stop: stopVisual, resetAndStart: resetAndStartVisual };
+})();
+
+/* -------------------------
+   Parent shared control handlers
+   ------------------------- */
+startBtn.addEventListener('click', ()=> {
+  const angle = Number(angleInp.value) || 85;
+  const duration = Number(durInp.value) || 8;
+  if(window.circuitAPI && window.circuitAPI.start) window.circuitAPI.start(angle, duration);
+  if(window.visualAPI && window.visualAPI.start) window.visualAPI.start(angle, duration);
+});
+
+stopBtn.addEventListener('click', ()=> {
+  if(window.circuitAPI && window.circuitAPI.stop) window.circuitAPI.stop(false);
+  if(window.visualAPI && window.visualAPI.stop) window.visualAPI.stop(false);
+});
+
+resetBtn.addEventListener('click', ()=> {
+  const angle = Number(angleInp.value) || 85;
+  const duration = Number(durInp.value) || 8;
+  if(window.circuitAPI && window.circuitAPI.resetAndStart) window.circuitAPI.resetAndStart(angle, duration);
+  if(window.visualAPI && window.visualAPI.resetAndStart) window.visualAPI.resetAndStart(angle, duration);
+});
+
+/* Ensure both panels are in stopped state initially */
+window.addEventListener('load', ()=> {
+  if(window.circuitAPI && window.circuitAPI.stop) window.circuitAPI.stop(false);
+  if(window.visualAPI && window.visualAPI.stop) window.visualAPI.stop(false);
+});
+</script>
+
+</body>
+</html>
